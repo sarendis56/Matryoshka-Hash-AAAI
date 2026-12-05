@@ -6,7 +6,7 @@ analytic codebook; PQ stores source-fitted PQ codes. Both routing and fine scans
 run in FAISS C++ at matched nprobe.
 
 Usage:
-    uv run python scripts/systems/mhr_ivf_multidataset.py --device cuda:3 \
+    uv run python scripts/systems/mhr_ivf_multidataset.py --device cuda:0 \
         --datasets quora nq hotpotqa
 """
 
@@ -109,7 +109,7 @@ def load_source_floats(config):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--device", default="cuda:3")
+    parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--datasets", nargs="+", default=["quora", "nq", "hotpotqa"])
     parser.add_argument("--budgets", nargs="+", type=int, default=[32])
     parser.add_argument("--nprobes", nargs="+", type=int, default=NPROBES)

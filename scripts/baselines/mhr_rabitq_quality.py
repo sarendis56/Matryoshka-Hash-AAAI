@@ -237,7 +237,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default=CONFIG)
     parser.add_argument("--source-floats")
-    parser.add_argument("--device", default="cuda:3")
+    parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--datasets", nargs="+", default=DATASETS)
     parser.add_argument("--projected-dims", nargs="+", type=int, default=PROJECTED_DIMS)
     parser.add_argument("--rotation-seed", type=int, default=ROTATION_SEED)

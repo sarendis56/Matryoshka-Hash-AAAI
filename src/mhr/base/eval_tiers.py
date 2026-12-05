@@ -1,25 +1,7 @@
-"""Eval-dataset tiers and adaptive candidate-K resolution.
+"""Named bundles of BEIR evaluation datasets and candidate-K resolution.
 
-Two related design decisions live here so they stay in lock-step:
-
-1. ``EVAL_TIERS`` defines named bundles of BEIR datasets used for evaluation,
-   from a small ablation-friendly set (``lightweight``) through the default
-   used during normal experiments (``standard``) up to a paper-grade
-   ``complete`` set. ``resolve_eval_datasets`` returns the active list,
-   honoring an explicit ``custom`` mode that defers to ``data.eval_datasets``
-   so existing configs keep working unchanged.
-
-2. Candidate-K resolution. Fixed K values do not transfer across BEIR
-   corpora that differ by orders of magnitude in document count: the same
-   K=300 is 1.2% of a 25K corpus but 0.08% of a 382K corpus, which puts the
-   two evals in completely different regimes of the hybrid-vs-float curve.
-   ``resolve_candidate_ks`` returns a ``(sweep, primary)`` pair where each K
-   is computed from a ratio of the actual corpus size with a configurable
-   floor, and falls back to the legacy ``binary_candidate_k(s)`` integers
-   when no ratio is configured so backward compatibility is preserved.
-
-Both helpers are pure functions of the config plus the corpus size; the
-trainer calls them once per dataset during evaluation.
+``resolve_candidate_ks`` can scale K with the corpus size (ratio plus a floor),
+because a fixed K means very different things on 25K and 380K documents.
 """
 
 from __future__ import annotations
@@ -27,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from mhr.base.schema import DataConfig
+    from mhr.config import DataConfig
 
 
 EVAL_TIERS: dict[str, list[str]] = {
@@ -50,7 +32,7 @@ EVAL_TIERS: dict[str, list[str]] = {
     ],
     # Large corpora (500K–5M docs) for scalability experiments. Subset of
     # ``complete``; omits small corpora that are already covered by
-    # ``lightweight``. Designed for rebuttal-era scaling evidence.
+    # ``lightweight``.
     "large": [
         "quora",
         "nq",

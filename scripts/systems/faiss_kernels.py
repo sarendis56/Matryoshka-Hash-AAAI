@@ -1,4 +1,7 @@
-"""Single-thread scan-kernel micro-benchmarks for one stored 256-bit MHR code per doc (k=100)."""
+"""Single-thread FAISS scan-kernel timings for one stored 256-bit MHR code per document (k=100).
+
+    python scripts/systems/faiss_kernels.py <dir from dump_codes.py> <dataset>
+"""
 import json, sys, time
 from pathlib import Path
 import faiss, numpy as np
@@ -67,6 +70,3 @@ for bits in (64, 128):
     for kp in (100, 200, 500, 1000):
         fs = fastscan(bits); pre, r = refine(fs, bits, kp); keep += [fs, pre, r]
         report(f"asym FastScan {bits // 8}B -> 32B refine K={kp}", lambda: r.search(qc, K))
-        bf = binflat(bits); bf.use_heap = False
-        hb = faiss.IndexBinaryFromFloat(bf); pre, r = refine(hb, bits, kp); keep += [bf, hb, pre, r]
-        report(f"Hamming {bits // 8}B(count) -> 32B refine K={kp}", lambda: r.search(qc, K))

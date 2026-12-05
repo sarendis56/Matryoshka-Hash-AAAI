@@ -9,7 +9,7 @@ each coarse depth.
 Output: per-dataset JSON + a summary suitable for line chart plotting.
 
 Usage:
-    uv run python scripts/systems/mhr_rerank_sweep.py --device cuda:1 \
+    uv run python scripts/systems/mhr_rerank_sweep.py --device cuda:0 \
         --config configs/direct_nested_bge.yaml \
         --datasets quora nq hotpotqa dbpedia-entity fever trec-covid climate-fever
 """
@@ -215,10 +215,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True, help="run config; checkpoint = output_dir/model_last.pt unless --checkpoint")
     parser.add_argument("--checkpoint", default=None, help="explicit checkpoint override (must exist)")
-    parser.add_argument("--device", default="cuda:1")
+    parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--datasets", nargs="+", default=PAPER_DATASETS)
     parser.add_argument("--budgets", nargs="+", type=int, default=BUDGET_BYTES)
     parser.add_argument("--depths", nargs="+", type=int, default=COARSE_DEPTHS)
+    parser.add_argument("--source-floats", default=None, help="npy of MS MARCO doc floats for PQ fitting; default: reference cache")
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--out", default="outputs/results/rerank_sweep.json")
     args = parser.parse_args()
@@ -250,8 +251,10 @@ def main() -> None:
     pq_templates: dict[int, faiss.IndexPQ] = {}
     cfg = load_config(args.config)
     cfg.data.dataset = "msmarco"  # dummy for source loading
-    tmp_trainer = MHRTrainer(cfg, device=str(device), for_training=False)
-    source_floats = load_source_floats(tmp_trainer)
+    if args.source_floats:
+        source_floats = np.ascontiguousarray(np.load(args.source_floats), dtype=np.float32)
+    else:
+        source_floats = load_source_floats(MHRTrainer(cfg, device=str(device), for_training=False))
     dim = source_floats.shape[1]
     print(f"[rerank_sweep] loaded {source_floats.shape[0]} MSMARCO source floats",
           flush=True)
@@ -260,7 +263,6 @@ def main() -> None:
         pq_templates[budget] = build_source_pq(source_floats, dim, budget)
         print(f"[rerank_sweep] fitted PQ-{budget}B ({time.time()-t0:.1f}s)",
               flush=True)
-    del tmp_trainer
     torch.cuda.empty_cache()
 
     for dataset in args.datasets:
@@ -397,16 +399,13 @@ def main() -> None:
                 },
             }
 
+            deepest = str(max(args.depths))
             print(
                 f"[{dataset}] {budget}B: "
                 f"MHR compact={float(compact_ndcg['NDCG@10']):.4f} "
-                f"rerank@100={mhr_rerank['100']['ndcg@10']:.4f} "
-                f"rerank@500={mhr_rerank['500']['ndcg@10']:.4f} "
-                f"rerank@1000={mhr_rerank['1000']['ndcg@10']:.4f} "
+                f"rerank@{deepest}={mhr_rerank[deepest]['ndcg@10']:.4f} "
                 f"| PQ compact={float(pq_c_ndcg['NDCG@10']):.4f} "
-                f"rerank@100={pq_rerank['100']['ndcg@10']:.4f} "
-                f"rerank@500={pq_rerank['500']['ndcg@10']:.4f} "
-                f"rerank@1000={pq_rerank['1000']['ndcg@10']:.4f} "
+                f"rerank@{deepest}={pq_rerank[deepest]['ndcg@10']:.4f} "
                 f"| ceiling={float_ndcg_val:.4f}",
                 flush=True,
             )

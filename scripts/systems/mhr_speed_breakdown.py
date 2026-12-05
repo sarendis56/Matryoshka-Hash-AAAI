@@ -5,7 +5,7 @@ and matched-kernel PQ/OPQ 4-bit FastScan at 16B and 32B.
 Skips HNSW (already in Table 4). Single-thread, 32B only. Runs Quora + NQ.
 
 Usage:
-    uv run python scripts/systems/mhr_speed_breakdown.py --device cuda:3 --config <run yaml> [--checkpoint <explicit .pt>]
+    uv run python scripts/systems/mhr_speed_breakdown.py --device cuda:0 --config <run yaml> [--checkpoint <explicit .pt>]
 """
 
 from __future__ import annotations
@@ -86,9 +86,10 @@ def evaluate(scores, indices, qids, dids, qrels):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--device", default="cuda:3")
+    parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--config", required=True)
     parser.add_argument("--checkpoint", default=None, help="explicit checkpoint override (must exist)")
+    parser.add_argument("--datasets", nargs="+", default=DATASETS)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--implem", type=int, default=0, help="FastScan implem for every FastScan index (15 is fastest here)")
     parser.add_argument("--out", default="outputs/results/speed_breakdown.json")
@@ -146,7 +147,7 @@ def main():
 
     report = {"_meta": {"experiment": "speed_breakdown", "bits": BITS, "threads": args.threads, "implem": args.implem}, "datasets": {}}
 
-    for dataset in DATASETS:
+    for dataset in args.datasets:
         t0 = time.time()
         print(f"\n[speed] === {dataset} ===", flush=True)
 

@@ -2,7 +2,7 @@ import os
 
 if os.environ.get("MHR_TRUST_REMOTE_CODE") == "1":
     # ponytail: nomic-embed ships custom modeling code; one opt-in default here instead of a
-    # trust_remote_code kwarg threaded through every deephash/mhr from_pretrained call site.
+    # trust_remote_code kwarg threaded through every mhr from_pretrained call site.
     from transformers import AutoConfig, AutoModel
 
     for _cls in (AutoConfig, AutoModel):

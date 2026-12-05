@@ -82,7 +82,7 @@ def main():
         fp = frozen_fingerprint(tr.model)
         qids, zq = cached_z0(tr, "query", Path(args.cache_dir), fp)
         dids, zd = cached_z0(tr, "doc", Path(args.cache_dir), fp)
-        q = tr._asymmetric_query_codes(adapt(tr, zq)).cpu().numpy().astype(np.float32)
+        q = adapt(tr, zq).cpu().numpy().astype(np.float32)
         packed = np.packbits((adapt(tr, zd) >= 0).cpu().numpy(), axis=1)
         qrels = tr.data.eval_qrels
         faiss.omp_set_num_threads(1)

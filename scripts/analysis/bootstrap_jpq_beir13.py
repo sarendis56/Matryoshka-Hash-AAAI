@@ -22,7 +22,7 @@ for base in args.jpq:
     tot = {b: {"+": 0, "-": 0, "=": 0} for b in ("8", "16", "32")}
     macro = {b: ([], []) for b in tot}
     for ds in m:
-        j = json.load(open(f"{base}/eval_multibudget_metrics_{ds}_test.json"))["per_budget"]
+        j = json.load(open(f"{base}/eval_multibudget_metrics_{ds}.json"))["per_budget"]
         row = []
         for b, mb in (("8", "64"), ("16", "128"), ("32", "256")):
             qa, qb = m[ds][mb]["per_query"], j[b]["per_query"]

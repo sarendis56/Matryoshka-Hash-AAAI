@@ -156,6 +156,7 @@ def main() -> None:
     cache_dir = Path(args.cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     out_path = Path(args.out or Path(args.checkpoint).parent / "fast_eval.json")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     report = json.loads(out_path.read_text()) if out_path.exists() else {}
 
     for ds in args.datasets:

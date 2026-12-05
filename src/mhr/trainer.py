@@ -224,7 +224,7 @@ class MHRTrainer:
         )
 
     # ------------------------------------------------------------------
-    # Setup helpers (mirroring deephash conventions)
+    # Setup helpers
     # ------------------------------------------------------------------
 
     def _log_verbose(self, message: str) -> None:

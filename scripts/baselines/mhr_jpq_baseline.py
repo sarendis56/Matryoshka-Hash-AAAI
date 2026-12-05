@@ -1,11 +1,9 @@
-"""Prepare, train, and evaluate the source-only 32 B JPQ baseline.
+"""JPQ-FT and JPQ-Nested baselines, trained on MS MARCO only.
 
-The three stages are deliberately explicit so GPU-heavy document encoding can
-be scheduled after the current MHR variants finish::
-
-    uv run python scripts/baselines/mhr_jpq_baseline.py prepare --config ... --device cuda:0
-    uv run python scripts/baselines/mhr_jpq_baseline.py train   --config ... --device cuda:0 --resume
-    uv run python scripts/baselines/mhr_jpq_baseline.py eval    --config ... --device cuda:0
+JPQ-FT (truncation gives its 8 and 16 byte points):
+    mhr_jpq_baseline.py prepare|train|eval-truncated --config configs/jpq/jpq.yaml
+JPQ-Nested (needs the JPQ-FT output):
+    mhr_jpq_baseline.py prepare|nested-train|nested-eval --config configs/jpq/jpq_nested.yaml
 
 No target corpus, target qrels, or target checkpoint selection is used during
 ``prepare`` or ``train``. Target documents are assigned with the frozen source

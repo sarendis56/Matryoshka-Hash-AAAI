@@ -718,8 +718,8 @@ class BeirDataModule:
             f"_d{self.max_doc_length}.pt"
         )
         cache_path = cache_dir / cache_name
-        if os.environ.get("DEEPHASH_EVAL_CACHE_DIR"):  # data dir may sit on a full disk
-            cache_path = Path(os.environ["DEEPHASH_EVAL_CACHE_DIR"]) / cache_dir.name / cache_name
+        if os.environ.get("MHR_EVAL_CACHE_DIR"):  # data dir may sit on a full disk
+            cache_path = Path(os.environ["MHR_EVAL_CACHE_DIR"]) / cache_dir.name / cache_name
             cache_path.parent.mkdir(parents=True, exist_ok=True)
         self._eval_tokenized_cache_path = cache_path
 
