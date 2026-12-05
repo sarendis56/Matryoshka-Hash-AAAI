@@ -1,0 +1,50 @@
+[project]
+name = "mhr"
+version = "1.0.0"
+description = "Matryoshka Hash Representations for compact semantic retrieval (AAAI 2027)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Peichun Hua" }, { name = "Yunming Xiao" }]
+dependencies = [
+  "torch>=2.8,<2.9",
+  "transformers>=4.57,<5.0.0",
+  "sentence-transformers>=3.3",
+  "peft>=0.12.0",
+  "datasets>=3.4",
+  "pandas>=2",
+  "beir>=2.2.0",
+  "faiss-cpu>=1.8.0",
+  "numpy>=1.26",
+  "scipy>=1.13",
+  "pydantic>=2.11",
+  "pyyaml>=6.0",
+  "typer>=0.16",
+  "tqdm>=4.67",
+  "matplotlib>=3.10",
+  "einops>=0.8",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.9"]
+
+[project.scripts]
+mhr = "mhr.cli:app"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mhr"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]

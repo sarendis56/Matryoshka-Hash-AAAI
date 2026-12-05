@@ -1,0 +1,90 @@
+seed: 42
+output_dir: outputs/smoke/stage1
+model:
+  encoder_name: BAAI/bge-base-en-v1.5
+  pooling: cls
+  similarity: cosine
+  code_bits: 256
+  granularities:
+  - 256
+  encoder_tuning: lora
+  lora_r: 16
+  lora_alpha: 16
+  lora_dropout: 0.05
+  lora_target_modules: all-linear
+optim:
+  encoder_lr: 1.0e-05
+  heads_lr: 0.0002
+  weight_decay: 0.01
+  heads_weight_decay: 0.0
+  batch_size: 16
+  eval_batch_size: 128
+  num_epochs: 2
+  steps_per_epoch: 10
+  max_query_length: 48
+  max_doc_length: 512
+stages:
+  beta_start: 1.0
+  beta_mid: 2.5
+  beta_mid_fraction: 0.33
+  beta_end: 2.5
+losses:
+  lambda_bin: 3.0
+  bin_temperature: 0.1
+  asymmetric_ranking: true
+  lambda_hash_rank_distill: 3.0
+  distill_temperature: 0.1
+  lambda_global_teacher_rank: 1.0
+  global_teacher_rank_temperature: 0.1
+  lambda_ce_distill: 0.5
+  ce_distill_temperature: 1.0
+  ce_false_neg_margin: 0.5
+  granularity_weights:
+  - 1.0
+  lambda_bal: 0.01
+  lambda_gor: 0.0
+  gor_granularity_weights:
+  - 1.0
+eval:
+  rerank_float_source: backbone
+  asymmetric_scoring: true
+  cascade: true
+  cascade_coarse_bits: null
+  cascade_expand_factor: 4
+  reference_float_cache: true
+  reference_float_cache_dir: outputs/smoke/reference_float_cache
+data:
+  dataset: scifact
+  data_dir: data/beir
+  split: train
+  eval_split: test
+  eval_dataset_tier: custom
+  eval_datasets:
+  - scifact
+  hard_negative_pool_size: 5
+  negatives_per_step: 3
+  hard_neg_cache_enabled: true
+  hard_neg_cache_refresh_epochs: 4
+  hard_neg_cache_pool_size: 64
+  negative_mining: bm25+reranker
+  bm25_pool_size: 512
+  reranker_name: cross-encoder/ms-marco-MiniLM-L6-v2
+  reranker_type: cross_encoder
+  reranker_pool_size: 32
+  reranker_batch_size: 64
+  reranker_device: cuda
+  teacher_hard_negatives_path: outputs/teacher_candidates_scifact.jsonl
+  teacher_candidates_per_query: 4
+  teacher_candidate_head_docs: 3
+  query_prefix: 'Represent this sentence for searching relevant passages: '
+  doc_prefix: ''
+  eval_top_k: 100
+  binary_candidate_k_ratio: 0.03
+  binary_candidate_k_ratios:
+  - 0.001
+  - 0.003
+  - 0.01
+  - 0.03
+  - 0.1
+  binary_candidate_k_min: 50
+  binary_candidate_k_cap: 200000

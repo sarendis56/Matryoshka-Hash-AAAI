@@ -1,0 +1,279 @@
+diff --git a/faiss/IndexHNSW.cpp b/faiss/IndexHNSW.cpp
+index 0e953267..a9fd12bb 100644
+--- a/faiss/IndexHNSW.cpp
++++ b/faiss/IndexHNSW.cpp
+@@ -293,6 +293,7 @@ IndexHNSW::IndexHNSW(int d, int M, MetricType metric, int M0)
+         : Index(d, metric), hnsw(M, M0) {
+     // Initialize the fetch counter
+     fetch_count_ptr = new std::atomic<size_t>(0);
++    distance_count_ptr = new std::atomic<size_t>(0);
+ }
+ 
+ IndexHNSW::IndexHNSW(Index* storage, int M, int M0)
+@@ -302,6 +303,7 @@ IndexHNSW::IndexHNSW(Index* storage, int M, int M0)
+     metric_arg = storage->metric_arg;
+     // Initialize the fetch counter
+     fetch_count_ptr = new std::atomic<size_t>(0);
++    distance_count_ptr = new std::atomic<size_t>(0);
+ }
+ 
+ IndexHNSW::~IndexHNSW() {
+@@ -310,6 +312,7 @@ IndexHNSW::~IndexHNSW() {
+     }
+     // Delete the fetch counter
+     delete fetch_count_ptr;
++    delete distance_count_ptr;
+ }
+ 
+ void IndexHNSW::train(idx_t n, const float* x) {
+@@ -328,6 +331,8 @@ void hnsw_search(
+         const IndexHNSW* index,
+         idx_t n,
+         const float* x,
++        const float* approximate_x,
++        size_t approximate_d,
+         BlockResultHandler& bres,
+         const SearchParameters* params) {
+     // FAISS_THROW_IF_NOT_MSG(
+@@ -341,6 +346,9 @@ void hnsw_search(
+     if (index->fetch_count_ptr) {
+         index->fetch_count_ptr->store(0, std::memory_order_relaxed);
+     }
++    if (index->distance_count_ptr) {
++        index->distance_count_ptr->store(0, std::memory_order_relaxed);
++    }
+     // ---- End Addition ----
+ 
+     int efSearch = hnsw.efSearch;
+@@ -392,7 +400,18 @@ void hnsw_search(
+                 res.begin(i);
+                 dis->set_query(x + i * index->d);
+ 
+-                HNSWStats stats = hnsw.search(*dis, res, vt, params, index);
++                const float* approximate_query =
++                        approximate_x == nullptr
++                        ? nullptr
++                        : approximate_x + i * approximate_d;
++                HNSWStats stats = hnsw.search(
++                        *dis,
++                        res,
++                        vt,
++                        params,
++                        index,
++                        approximate_query,
++                        approximate_d);
+                 n1 += stats.n1;
+                 n2 += stats.n2;
+                 ndis += stats.ndis;
+@@ -420,6 +439,9 @@ void hnsw_search(
+ 
+     HNSWStats hnsw_stats{n1, n2, ndis, nhops};
+     hnsw_stats.combine(hnsw_stats);
++    if (index->distance_count_ptr) {
++        index->distance_count_ptr->store(ndis, std::memory_order_relaxed);
++    }
+ }
+ 
+ } // anonymous namespace
+@@ -436,7 +458,7 @@ void IndexHNSW::search(
+     using RH = HeapBlockResultHandler<HNSW::C>;
+     RH bres(n, distances, labels, k);
+ 
+-    hnsw_search(this, n, x, bres, params);
++    hnsw_search(this, n, x, nullptr, 0, bres, params);
+ 
+     if (is_similarity_metric(this->metric_type)) {
+         // we need to revert the negated distances
+@@ -446,6 +468,31 @@ void IndexHNSW::search(
+     }
+ }
+ 
++void IndexHNSW::search_with_approx(
++        idx_t n,
++        const float* x,
++        const float* approximate_x,
++        size_t approximate_d,
++        idx_t k,
++        float* distances,
++        idx_t* labels,
++        const SearchParameters* params) const {
++    FAISS_THROW_IF_NOT(k > 0);
++    FAISS_THROW_IF_NOT(approximate_x != nullptr);
++    FAISS_THROW_IF_NOT(approximate_d > 0);
++
++    using RH = HeapBlockResultHandler<HNSW::C>;
++    RH bres(n, distances, labels, k);
++
++    hnsw_search(this, n, x, approximate_x, approximate_d, bres, params);
++
++    if (is_similarity_metric(this->metric_type)) {
++        for (size_t i = 0; i < k * n; i++) {
++            distances[i] = -distances[i];
++        }
++    }
++}
++
+ void IndexHNSW::range_search(
+         idx_t n,
+         const float* x,
+@@ -455,7 +502,7 @@ void IndexHNSW::range_search(
+     using RH = RangeSearchBlockResultHandler<HNSW::C>;
+     RH bres(result, is_similarity_metric(metric_type) ? -radius : radius);
+ 
+-    hnsw_search(this, n, x, bres, params);
++    hnsw_search(this, n, x, nullptr, 0, bres, params);
+ 
+     if (is_similarity_metric(this->metric_type)) {
+         // we need to revert the negated distances
+@@ -790,6 +837,13 @@ size_t IndexHNSW::get_last_total_fetch_count() const {
+ }
+ // ---- End Addition ----
+ 
++size_t IndexHNSW::get_last_total_distance_count() const {
++    if (!distance_count_ptr) {
++        return 0;
++    }
++    return distance_count_ptr->load(std::memory_order_relaxed);
++}
++
+ /**************************************************************
+  * IndexHNSWFlat implementation
+  **************************************************************/
+diff --git a/faiss/IndexHNSW.h b/faiss/IndexHNSW.h
+index 000ae758..287ee879 100644
+--- a/faiss/IndexHNSW.h
++++ b/faiss/IndexHNSW.h
+@@ -52,6 +52,7 @@ struct IndexHNSW : Index {
+     // use a pointer to an atomic. The pointer can be copied, and each
+     // copy gets its own atomic counter.
+     mutable std::atomic<size_t>* fetch_count_ptr = nullptr;
++    mutable std::atomic<size_t>* distance_count_ptr = nullptr;
+ 
+     bool is_recompute = false;
+ 
+@@ -82,6 +83,18 @@ struct IndexHNSW : Index {
+             idx_t* labels,
+             const SearchParameters* params = nullptr) const override;
+ 
++    /** Search with a separate compact query for PQ/MHR-guided level-0
++     * pruning. Exact graph distances continue to use x. */
++    void search_with_approx(
++            idx_t n,
++            const float* x,
++            const float* approximate_x,
++            size_t approximate_d,
++            idx_t k,
++            float* distances,
++            idx_t* labels,
++            const SearchParameters* params = nullptr) const;
++
+     void range_search(
+             idx_t n,
+             const float* x,
+@@ -134,6 +147,9 @@ struct IndexHNSW : Index {
+     /// Get the total number of vector fetches performed during the last search.
+     size_t get_last_total_fetch_count() const;
+ 
++    /// Get the number of exact level-0 distance computations in the last search.
++    size_t get_last_total_distance_count() const;
++
+     void save_edge_stats(const char* filename) const;
+ 
+     void set_zmq_port(int port);
+diff --git a/faiss/impl/HNSW.cpp b/faiss/impl/HNSW.cpp
+index e9a21ffc..9c3489ce 100644
+--- a/faiss/impl/HNSW.cpp
++++ b/faiss/impl/HNSW.cpp
+@@ -1276,7 +1276,9 @@ HNSWStats HNSW::search(
+         ResultHandler<C>& res,
+         VisitedTable& vt,
+         const SearchParameters* params,
+-        const IndexHNSW* hnsw_index) const {
++        const IndexHNSW* hnsw_index,
++        const float* approximate_query,
++        size_t approximate_query_dim) const {
+     HNSWStats stats;
+     if (entry_point == -1) {
+         return stats;
+@@ -1323,7 +1325,9 @@ HNSWStats HNSW::search(
+                 0,
+                 0,
+                 params,
+-                hnsw_index);
++                hnsw_index,
++                approximate_query,
++                approximate_query_dim);
+     } else {
+         std::priority_queue<Node> top_candidates =
+                 search_from_candidate_unbounded(
+diff --git a/faiss/impl/HNSW.h b/faiss/impl/HNSW.h
+index 4f019a67..d5289479 100644
+--- a/faiss/impl/HNSW.h
++++ b/faiss/impl/HNSW.h
+@@ -324,7 +324,9 @@ struct HNSW {
+             ResultHandler<C>& res,
+             VisitedTable& vt,
+             const SearchParameters* params = nullptr,
+-            const IndexHNSW* hnsw = nullptr) const;
++            const IndexHNSW* hnsw = nullptr,
++            const float* approximate_query = nullptr,
++            size_t approximate_query_dim = 0) const;
+ 
+     /// search only in level 0 from a given vertex
+     void search_level_0(
+@@ -507,7 +509,9 @@ int search_from_candidates(
+         int level,
+         int nres_in = 0,
+         const SearchParameters* params = nullptr,
+-        const IndexHNSW* hnsw_index = nullptr);
++        const IndexHNSW* hnsw_index = nullptr,
++        const float* approximate_query = nullptr,
++        size_t approximate_query_dim = 0);
+ 
+ HNSWStats greedy_update_nearest(
+         const HNSW& hnsw,
+diff --git a/faiss/impl/HNSW_search.cpp b/faiss/impl/HNSW_search.cpp
+index 4941f71d..6ce2b135 100644
+--- a/faiss/impl/HNSW_search.cpp
++++ b/faiss/impl/HNSW_search.cpp
+@@ -390,7 +390,9 @@ int search_from_candidates(
+         int level,
+         int nres_in,
+         const SearchParameters* params,
+-        const IndexHNSW* hnsw_index) {
++        const IndexHNSW* hnsw_index,
++        const float* approximate_query,
++        size_t approximate_query_dim) {
+     FAISS_THROW_IF_NOT(level == 0);
+ 
+     fetch_disk_cache_counts = 0;
+@@ -461,13 +463,23 @@ int search_from_candidates(
+     if (perform_pq_pruning) {
+         size_t dim = hnsw.pq_data_loader->get_dims();
+         size_t n_chunks = hnsw.pq_data_loader->get_num_chunks();
+-        const float* original_query = qdis.get_query();
+-
+         query_preprocessed.resize(dim);
+-        memcpy(query_preprocessed.data(),
+-               original_query,
+-               (dim - 1) * sizeof(float));
+-        query_preprocessed[dim - 1] = 0;
++        if (approximate_query != nullptr) {
++            FAISS_THROW_IF_NOT_FMT(
++                    approximate_query_dim == dim,
++                    "Approximate query dimension %zu does not match pruning codebook dimension %zu",
++                    approximate_query_dim,
++                    dim);
++            memcpy(query_preprocessed.data(),
++                   approximate_query,
++                   dim * sizeof(float));
++        } else {
++            const float* original_query = qdis.get_query();
++            memcpy(query_preprocessed.data(),
++                   original_query,
++                   (dim - 1) * sizeof(float));
++            query_preprocessed[dim - 1] = 0;
++        }
+         hnsw.pq_data_loader->preprocess_query(
+                 query_preprocessed.data(), query_preprocessed.data());
+         pq_dists_lookup.resize(256 * n_chunks);

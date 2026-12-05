@@ -1,0 +1,49 @@
+# JPQ-FT: full query-encoder tuning, trained at 32 bytes on MS MARCO.
+seed: 42
+output_dir: outputs/baselines/jpq
+hf_local_files_only: false
+
+model:
+  encoder_name: BAAI/bge-base-en-v1.5
+  pooling: cls
+  similarity: cosine
+  query_prefix: "Represent this sentence for searching relevant passages: "
+  doc_prefix: ""
+  max_query_length: 48
+  max_doc_length: 512
+
+quantizer:
+  subquantizers: 32
+  bits_per_code: 8
+  train_sample_size: 262144
+  encode_batch_size: 512
+  faiss_threads: 32
+
+train:
+  data_dir: data/beir
+  dataset: msmarco
+  split: train
+  batch_size: 32
+  num_epochs: 6
+  max_steps: 50000
+  negative_top_k: 200
+  lambda_cut: 200
+  encoder_lr: 5.0e-6
+  centroid_lr: 2.0e-5
+  weight_decay: 0.01
+  centroid_weight_decay: 0.0
+  warmup_steps: 2000
+  max_grad_norm: 1.0
+  gradient_accumulation_steps: 1
+  autocast_dtype: bf16
+  log_every_steps: 100
+  checkpoint_every_steps: 5000
+
+eval:
+  data_dir: data/beir
+  split: test
+  datasets: [quora, nq, hotpotqa, dbpedia-entity, fever, trec-covid, climate-fever]
+  batch_size: 512
+  top_k: 100
+  containment_k_max: 20000
+  reference_float_cache_dir: outputs/reference_float_cache
