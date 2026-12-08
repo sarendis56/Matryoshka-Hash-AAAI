@@ -214,7 +214,10 @@ def main():
 
             # --- IVF-MHR: use source coarse, MHR codes as payload ---
             print(f"[{dataset}] building IVF-MHR index...", flush=True)
-            ivf_mhr = IVFMHRIndex.build(coarse, d_float, d_packed, bits, fast_scan=args.fast_scan)
+            ivf_mhr = IVFMHRIndex.build(
+                coarse, d_float, d_packed, bits,
+                fast_scan=args.fast_scan, fast_scan_implem=args.implem,
+            )
             print(f"[{dataset}] IVF-MHR built ({ivf_mhr.total_index_bytes}B)", flush=True)
 
             # --- IVF-PQ: same coarse, source-fitted PQ as payload ---
@@ -224,7 +227,7 @@ def main():
             ivf_pq.train(source)
             if args.fast_scan:
                 ivf_pq = faiss.IndexIVFPQFastScan(ivf_pq, 32)
-                ivf_pq.implem = ivf_mhr.scanner.implem = args.implem
+                ivf_pq.implem = args.implem
             # Add target docs (with source-trained PQ codebooks)
             ivf_pq.add(d_float)
 

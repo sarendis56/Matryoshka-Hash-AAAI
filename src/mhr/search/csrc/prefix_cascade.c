@@ -1,6 +1,6 @@
 // Nested-prefix cascade (single thread, AVX-512), query-blocked prefix scan.
-// Layout of the one stored 32-byte code: first W 8-byte words as bit-planes (W x N uint64),
-// remaining R = 32 - 8W bytes row-major (N x R). Same 32 B/doc.
+// Layout of the stored B-byte code: first W 8-byte words as bit-planes (W x N uint64),
+// remaining R = B - 8W bytes row-major (N x R).
 #include <immintrin.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -24,14 +24,14 @@ static inline int64_t count_le(const uint8_t *dist, int64_t N, int t) {
   return c;
 }
 
-void cascade2(const uint64_t *planes, const uint8_t *rest, int64_t N, int W, const float *q, const uint64_t *qpre,
+void cascade2(const uint64_t *planes, const uint8_t *rest, int64_t N, int W, int B, const float *q, const uint64_t *qpre,
               int Q, int Kp, int K, int64_t *out_i, float *out_s) {
-  const int R = 32 - 8 * W;
+  const int R = B - 8 * W;
   enum { QB = 16, CH = 16384 };
   int64_t Np = (N + 63) / 64 * 64;
   uint8_t *distb = aligned_alloc(64, Np * QB);
   int64_t *cand = malloc(sizeof(int64_t) * (Kp + 64));
-  float *lut = aligned_alloc(64, 32 * 256 * sizeof(float));
+  float *lut = aligned_alloc(64, B * 256 * sizeof(float));
   float *hs = malloc(sizeof(float) * K); int64_t *hi = malloc(sizeof(int64_t) * K);
   int64_t Nv = N / 8 * 8, N64 = N / 64 * 64;
   const int S = 4096; int64_t step = N > S ? N / S : 1;
@@ -78,8 +78,8 @@ void cascade2(const uint64_t *planes, const uint8_t *rest, int64_t N, int W, con
     }
     for (int64_t i = N64; i < N && nc < Kp; i++) if (dist[i] == t) cand[nc++] = i;
     // byte LUT from two 16-entry nibble tables: L[j][16h+l] = Hi[h] + Lo[l] (vectorized)
-    const float *qq = q + (int64_t)qi * 256;
-    for (int j = 0; j < 32; j++) {
+    const float *qq = q + (int64_t)qi * 8 * B;
+    for (int j = 0; j < B; j++) {
       float hiT[16], loT[16]; const float *g = qq + 8 * j;
       for (int v = 0; v < 16; v++) {  // MSB-first: high nibble bit 3 -> g[0], low nibble bit 3 -> g[4]
         hiT[v] = ((v >> 3) & 1) * g[0] + ((v >> 2) & 1) * g[1] + ((v >> 1) & 1) * g[2] + (v & 1) * g[3];
@@ -93,7 +93,7 @@ void cascade2(const uint64_t *planes, const uint8_t *rest, int64_t N, int W, con
       if (c + 8 < nc) {
         int64_t pid = cand[c + 8];
         for (int p = 0; p < W; p++) _mm_prefetch((const char *)(planes + p * N + pid), _MM_HINT_T0);
-        _mm_prefetch((const char *)(rest + pid * R), _MM_HINT_T0);
+        if (R) _mm_prefetch((const char *)(rest + pid * R), _MM_HINT_T0);
       }
       int64_t id = cand[c]; float s = 0.f;
       for (int p = 0; p < W; p++) { uint64_t w = planes[p * N + id];

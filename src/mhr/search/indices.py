@@ -229,6 +229,7 @@ class IVFMHRIndex:
         code_bits: int,
         *,
         fast_scan: bool = False,
+        fast_scan_implem: int = 0,
     ) -> IVFMHRIndex:
         if code_bits <= 0 or code_bits % 8 != 0:
             raise ValueError(f"code_bits must be a positive multiple of 8, got {code_bits}")
@@ -257,11 +258,8 @@ class IVFMHRIndex:
         if fast_scan:  # FAISS keeps the first 4-bit subquantizer in the low nibble (see build_mhr_asym_pq)
             codes = np.ascontiguousarray((codes >> 4) | (codes << 4), dtype=np.uint8)
 
-        # ``search_preassigned`` supplies routing decisions from the 768-D
-        # router, so this 256-D quantizer is only structural metadata required
-        # by IndexIVFPQ.  Its centroids are never consulted during search.
+        # The external router supplies list IDs, so FAISS only needs an empty quantizer here.
         scanner_quantizer = faiss.IndexFlatIP(code_bits)
-        scanner_quantizer.add(np.zeros((router.ntotal, code_bits), dtype=np.float32))
         scanner = faiss.IndexIVFPQ(
             scanner_quantizer,
             code_bits,
@@ -292,7 +290,11 @@ class IVFMHRIndex:
         scanner.ntotal = len(order)
         if fast_scan:
             fast = faiss.IndexIVFPQFastScan(scanner, 32)
-            fast.referenced_objects = [scanner]  # shares its quantizer
+            fast.implem = fast_scan_implem
+            if fast_scan_implem not in (1, 2):
+                # Only FAISS reference kernels need the unpacked postings.
+                fast.orig_invlists = None
+                fast.referenced_objects = [scanner_quantizer]
             scanner = fast
         return cls(router=router, scanner=scanner, code_bits=code_bits, list_sizes=counts)
 

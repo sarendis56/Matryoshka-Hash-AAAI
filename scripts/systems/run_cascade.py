@@ -2,8 +2,7 @@
 
   taskset -c <core> .venv/bin/python scripts/systems/run_cascade.py <dir from dump_codes.py> <dataset> [16]
 
-With a trailing 16: 8-byte prefix -> exact asymmetric re-score over the first 16 bytes only
-(query dims 128.. zeroed, so the 32-byte re-score equals the 16-byte score; timing is conservative).
+With a trailing 16: 8-byte prefix -> exact asymmetric re-score of a stored 16-byte code.
 """
 import json, sys, time
 from pathlib import Path
@@ -15,10 +14,11 @@ from mhr.search.prefix_cascade import PopcountCascade
 
 D, ds = Path(sys.argv[1]), sys.argv[2]
 q = np.load(D / f"{ds}_q.npy").astype(np.float32)
+packed = np.load(D / f"{ds}_packed.npy")
 within16 = sys.argv[3:] == ["16"]
 if within16:
-    q[:, 128:] = 0
-packed = np.load(D / f"{ds}_packed.npy")
+    q = np.ascontiguousarray(q[:, :128])
+    packed = np.ascontiguousarray(packed[:, :16])
 meta = json.loads((D / f"{ds}_meta.json").read_text())
 K = 100
 

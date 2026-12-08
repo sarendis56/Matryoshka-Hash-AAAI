@@ -101,6 +101,31 @@ def test_ivf_mhr_matches_exact_scores_with_external_routing() -> None:
     assert np.allclose(scores, np.take_along_axis(reference, ids, axis=1), atol=1e-4)
 
 
+@pytest.mark.parametrize("implem", [None, 0, 15])
+def test_ivf_mhr_reloads_and_searches_without_dummy_centroids(implem: int | None) -> None:
+    packed, _, q_logits = _random_codes(n_docs=512, code_bits=256)
+    rng = np.random.default_rng(31)
+    docs = rng.normal(size=(len(packed), 12)).astype(np.float32)
+    queries = rng.normal(size=(len(q_logits), 12)).astype(np.float32)
+    router = faiss.IndexFlatIP(12)
+    router.add(docs[:8].copy())
+    index = IVFMHRIndex.build(
+        router, docs, packed, 256, fast_scan=implem is not None, fast_scan_implem=implem or 0
+    )
+    if implem is not None:
+        assert index.scanner.orig_invlists is None
+    scores, ids = index.search(queries, q_logits, 10, nprobe=4)
+
+    index.router = faiss.deserialize_index(faiss.serialize_index(index.router))
+    index.scanner = faiss.deserialize_index(faiss.serialize_index(index.scanner))
+    reloaded_scores, reloaded_ids = index.search(queries, q_logits, 10, nprobe=4)
+
+    assert np.all(ids >= 0)
+    np.testing.assert_array_equal(reloaded_ids, ids)
+    np.testing.assert_array_equal(reloaded_scores, scores)
+    assert index.scanner.quantizer.ntotal == 0
+
+
 @pytest.mark.parametrize("code_bits", [0, 7, 127])
 def test_fixed_sign_pq_rejects_invalid_width(code_bits: int) -> None:
     packed = np.zeros((4, 16), dtype=np.uint8)

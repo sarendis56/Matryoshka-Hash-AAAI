@@ -57,33 +57,37 @@ def _load_lib() -> ctypes.CDLL:
         subprocess.run(["gcc", "-O3", "-march=native", "-shared", "-fPIC", "-o", str(so), str(_SRC)], check=True)
     lib = ctypes.CDLL(str(so))
     P = np.ctypeslib.ndpointer
-    lib.cascade2.argtypes = [P(np.uint64), P(np.uint8), ctypes.c_int64, ctypes.c_int, P(np.float32), P(np.uint64),
+    lib.cascade2.argtypes = [P(np.uint64), P(np.uint8), ctypes.c_int64, ctypes.c_int, ctypes.c_int, P(np.float32), P(np.uint64),
                              ctypes.c_int, ctypes.c_int, ctypes.c_int, P(np.int64), P(np.float32)]
+    lib.cascade2.restype = None
     return lib
 
 
 class PopcountCascade:
-    """Prefix Hamming (8 or 16 bytes) -> exact asymmetric 32-byte re-score, single thread.
+    """Prefix Hamming (8 or 16 bytes) -> exact asymmetric re-score, single thread.
 
-    ``packed`` is the np.packbits(MSB-first) 32-byte code per document. It is re-laid out
-    as ``prefix_words`` 8-byte bit-planes plus the row-major remainder: still 32 B/doc.
+    ``packed`` holds 16- or 32-byte codes (np.packbits, MSB-first). The layout
+    is ``prefix_words`` 8-byte bit-planes plus the row-major remainder.
     """
 
     def __init__(self, packed: np.ndarray, prefix_words: int = 2):
-        if packed.shape[1] != 32 or prefix_words not in (1, 2):
-            raise ValueError("expects 32-byte codes and an 8- or 16-byte prefix")
+        if packed.ndim != 2 or packed.shape[1] not in (16, 32) or prefix_words not in (1, 2):
+            raise ValueError("expects 16- or 32-byte codes and an 8- or 16-byte prefix")
         self.lib, self.W, self.N = _load_lib(), prefix_words, len(packed)
+        self.code_bytes = packed.shape[1]
         W = prefix_words
         self.planes = np.ascontiguousarray(packed[:, : 8 * W].reshape(-1, W, 8).transpose(1, 0, 2)).view(np.uint64).reshape(-1)
         self.rest = np.ascontiguousarray(packed[:, 8 * W :]).reshape(-1)
 
     def search(self, q: np.ndarray, k_prime: int, k: int = 100) -> tuple[np.ndarray, np.ndarray]:
-        """``q``: [Q, 256] float asymmetric query scores. Returns (scores, ids), ids -1 if fewer than k."""
+        """Score queries with one float per stored bit. Missing result IDs are -1."""
+        if q.ndim != 2 or q.shape[1] != self.code_bytes * 8:
+            raise ValueError("query width must match the stored code in bits")
         q = np.ascontiguousarray(q, dtype=np.float32)
         qpre = np.ascontiguousarray(np.packbits(q > 0, axis=1)[:, : 8 * self.W]).view(np.uint64).reshape(-1).copy()
         ids = np.empty((len(q), k), np.int64)
         scores = np.empty((len(q), k), np.float32)
-        self.lib.cascade2(self.planes, self.rest, self.N, self.W, q.reshape(-1), qpre, len(q), k_prime, k,
+        self.lib.cascade2(self.planes, self.rest, self.N, self.W, self.code_bytes, q.reshape(-1), qpre, len(q), k_prime, k,
                           ids.reshape(-1), scores.reshape(-1))
         return scores, ids
 
